@@ -1,0 +1,20 @@
+[Unit]
+Description=Meituan POS Multi-Account QR Lottery Web Console
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+WorkingDirectory=/opt/meituan-lottery
+Environment=TZ=Asia/Shanghai
+Environment=PYTHONUNBUFFERED=1
+# Optional: push lottery results via Bark or custom JSON webhook
+# Environment=BARK_URL=https://api.day.app/YOUR_BARK_KEY
+# Environment=NOTIFY_WEBHOOK_URL=http://127.0.0.1:18999/live/YOUR_TOKEN
+ExecStart=/opt/meituan-lottery/.venv/bin/python /opt/meituan-lottery/web_server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

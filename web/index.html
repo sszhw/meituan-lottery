@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>美团粉丝群多账号自动抽奖 · 任务控制中心</title>
+  <style>
+    :root {
+      --bg: #0b0d13;
+      --surface: #131722;
+      --surface-2: #1a2030;
+      --surface-3: #22293d;
+      --border: #29324a;
+      --text: #eef2f8;
+      --muted: #8b97b1;
+      --brand: #ffd100;
+      --brand-dim: rgba(255, 209, 0, 0.14);
+      --ok: #22c55e;
+      --ok-dim: rgba(34, 197, 94, 0.15);
+      --warn: #f59e0b;
+      --warn-dim: rgba(245, 158, 11, 0.16);
+      --err: #ef4444;
+      --err-dim: rgba(239, 68, 68, 0.16);
+      --blue: #3b82f6;
+      --blue-dim: rgba(59, 130, 246, 0.15);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top right, #171d2e 0%, var(--bg) 52%);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
+
+    /* Top Bar */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 14px; flex-wrap: wrap; margin-bottom: 18px;
+    }
+    .brand-title { display: flex; align-items: center; gap: 10px; }
+    .brand-title h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.2px; }
+    .tag-pro {
+      background: var(--brand); color: #111; font-size: 11px; font-weight: 800;
+      padding: 2px 8px; border-radius: 6px;
+    }
+    .live-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; color: var(--muted);
+    }
+    .pulse {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.65); }
+      70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+
+    /* KPI Metrics Strip */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px;
+    }
+    @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 13px 16px;
+    }
+    .kpi .label { font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+    .kpi .val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    /* Navigation Tabs */
+    .tabs {
+      display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px;
+    }
+    .tab-btn {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 7px 14px; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--surface-2); color: var(--brand); border-color: var(--border);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Main Workspace Layout */
+    .main-grid { display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 16px; }
+    @media (max-width: 960px) { .main-grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px 18px;
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 12px; gap: 10px;
+    }
+    .card-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
+
+    /* Dropzone */
+    .dropzone {
+      border: 2px dashed #3b4664; border-radius: 12px; padding: 20px 14px;
+      text-align: center; cursor: pointer; transition: 0.15s;
+      background: rgba(255, 209, 0, 0.025);
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--brand); background: rgba(255, 209, 0, 0.07);
+    }
+    .dropzone .t1 { font-size: 14px; font-weight: 600; }
+    .dropzone .t2 { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    /* Inputs & Buttons */
+    .row { display: flex; gap: 8px; margin-top: 10px; }
+    input[type="text"], input[type="number"] {
+      flex: 1; background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); padding: 8px 11px; border-radius: 8px; font-size: 13px; outline: none;
+    }
+    input:focus { border-color: var(--brand); }
+    button {
+      border: none; border-radius: 8px; padding: 8px 13px; font-size: 13px;
+      font-weight: 600; cursor: pointer; transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-brand { background: var(--brand); color: #111; }
+    .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-ok { background: var(--ok-dim); color: #86efac; border: 1px solid rgba(34,197,94,0.35); }
+    .btn-danger { background: var(--err-dim); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35); }
+    .btn-sm { padding: 5px 9px; font-size: 12px; }
+
+    /* Highlighted Selected Campaign Banner */
+    .selected-camp {
+      margin-top: 14px; background: linear-gradient(135deg, #1b2234 0%, #171c29 100%);
+      border: 1px solid #35415e; border-radius: 12px; padding: 14px; display: none;
+    }
+    .selected-camp.show { display: block; }
+    .camp-hero {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 12px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .id-badge {
+      display: inline-block; background: var(--brand-dim); color: var(--brand);
+      font-family: ui-monospace, Consolas, monospace; font-size: 20px; font-weight: 800;
+      padding: 2px 10px; border-radius: 7px; letter-spacing: 0.5px;
+    }
+    .start-hero {
+      text-align: right;
+    }
+    .start-hero .time-big {
+      font-size: 17px; font-weight: 800; color: #93c5fd; font-variant-numeric: tabular-nums;
+    }
+    .kv {
+      display: grid; grid-template-columns: 76px 1fr; gap: 5px 10px;
+      font-size: 12.5px; margin-top: 10px;
+    }
+    .kv .k { color: var(--muted); }
+    .countdown-bar {
+      margin-top: 10px; padding: 9px 12px; border-radius: 8px;
+      background: var(--blue-dim); border: 1px solid rgba(59,130,246,0.3);
+      font-size: 13.5px; font-weight: 600; color: #bfdbfe;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Campaign Queue List */
+    .camp-queue {
+      margin-top: 12px; display: flex; flex-direction: column; gap: 7px;
+      max-height: 210px; overflow-y: auto;
+    }
+    .camp-row {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 9px; padding: 8px 11px; display: flex;
+      align-items: center; justify-content: space-between; gap: 8px; cursor: pointer;
+    }
+    .camp-row.active { border-color: var(--brand); background: rgba(255,209,0,0.06); }
+    .camp-row .meta { font-size: 12px; color: var(--muted); }
+    .badge {
+      font-size: 11px; padding: 2px 7px; border-radius: 999px; font-weight: 600;
+    }
+    .badge.upcoming { background: var(--blue-dim); color: #93c5fd; }
+    .badge.active { background: var(--ok-dim); color: #86efac; }
+    .badge.ended { background: #262e42; color: #94a3b8; }
+
+    /* Accounts */
+    .acc-list {
+      display: flex; flex-direction: column; gap: 9px;
+      max-height: 410px; overflow-y: auto; margin-top: 10px;
+    }
+    .acc-item {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .acc-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    .dot.valid { background: var(--ok); }
+    .dot.expired { background: var(--err); }
+    .dot.logging_in { background: var(--warn); }
+    .dot.unknown, .dot.unverified { background: var(--muted); }
+    .health-bar {
+      width: 90px; height: 4px; background: #273046; border-radius: 4px; overflow: hidden; margin-top: 4px;
+    }
+    .health-fill { height: 100%; background: var(--ok); }
+
+    /* Execution & Step Pipeline */
+    .exec-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px;
+    }
+    .opts { display: flex; gap: 14px; align-items: center; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+    .opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+    .task-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 12px; margin-top: 14px;
+    }
+    .task-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 13px;
+    }
+    .steps {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 10px 0;
+    }
+    .step-node {
+      text-align: center; font-size: 10.5px; padding: 4px 2px; border-radius: 6px;
+      background: #131824; color: var(--muted); border: 1px solid #232b40;
+    }
+    .step-node.done { background: var(--ok-dim); color: #86efac; border-color: rgba(34,197,94,0.35); }
+    .step-node.cur { background: var(--brand-dim); color: var(--brand); border-color: rgba(255,209,0,0.45); font-weight: 700; }
+    .step-node.err { background: var(--err-dim); color: #fca5a5; border-color: rgba(239,68,68,0.4); }
+
+    /* Terminal Log */
+    .terminal {
+      background: #0a0d14; border: 1px solid #20273a; border-radius: 8px;
+      padding: 8px 10px; font-family: ui-monospace, Consolas, monospace;
+      font-size: 11.5px; max-height: 165px; overflow-y: auto;
+    }
+    .log-line { margin-bottom: 2px; word-break: break-all; }
+    .log-line .ts { color: #64748b; margin-right: 6px; }
+    .log-line.success .msg { color: #86efac; }
+    .log-line.action .msg { color: var(--brand); }
+    .log-line.warn .msg { color: #fcd34d; }
+    .log-line.error .msg { color: #fca5a5; }
+    .log-line.info .msg { color: #cbd5e1; }
+
+    .shot-thumb {
+      margin-top: 9px; width: 100%; max-height: 200px; object-fit: contain;
+      border-radius: 8px; border: 1px solid var(--border); cursor: zoom-in; background: #0a0d14;
+    }
+
+    /* History Grid */
+    .hist-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px;
+    }
+    .hist-card {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    }
+
+    /* Lightbox & Toast */
+    .lightbox {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.82);
+      display: none; align-items: center; justify-content: center; z-index: 200; cursor: zoom-out;
+    }
+    .lightbox.show { display: flex; }
+    .lightbox img { max-width: 92vw; max-height: 90vh; border-radius: 10px; }
+    .toast {
+      position: fixed; top: 18px; right: 18px; background: #22293d;
+      border: 1px solid #3c4869; padding: 10px 14px; border-radius: 10px;
+      font-size: 13px; box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+      display: none; z-index: 150;
+    }
+  
+    /* ═══ 暗夜烟熏玻璃主题（支持 iframe 透明嵌入与深浅色同步） ═══ */
+    :root {
+      --bg: #0b090c;
+      --surface: rgba(12, 9, 15, .28);
+      --surface-top: rgba(18, 13, 22, .34);
+      --surface-2: rgba(24, 17, 29, .38);
+      --surface-3: rgba(34, 24, 40, .48);
+      --border: rgba(255, 200, 120, .11);
+      --border-2: rgba(255, 77, 90, .28);
+      --text: #ffffff;
+      --muted: #c9b9bf;
+      --brand: #ffc857;
+      --brand-dim: rgba(255, 200, 87, .15);
+      --crimson: #ff4d5a;
+      --ok: #3ddc97;
+      --ok-dim: rgba(61, 220, 151, .16);
+      --warn: #ffc857;
+      --warn-dim: rgba(255, 200, 87, .16);
+      --err: #ff4d5a;
+      --err-dim: rgba(255, 77, 90, .18);
+      --blue: #5bc0eb;
+      --blue-dim: rgba(91, 192, 235, .16);
+    }
+    html[data-theme="light"] {
+      --bg: #faf5f0;
+      --surface: rgba(255, 252, 249, .44);
+      --surface-top: rgba(255, 254, 252, .56);
+      --surface-2: rgba(244, 234, 226, .62);
+      --surface-3: rgba(234, 217, 205, .72);
+      --border: rgba(168, 42, 58, .12);
+      --border-2: rgba(217, 56, 74, .28);
+      --text: #1e1316;
+      --muted: #5e4850;
+      --brand: #d9384a;
+      --brand-dim: rgba(217, 56, 74, .12);
+    }
+    html.in-statd, html.in-statd body {
+      background: transparent !important;
+      min-height: auto !important;
+      overflow-x: hidden;
+    }
+    html.in-statd .wrap {
+      max-width: none !important;
+      padding: 2px 0 24px !important;
+    }
+    .card, .kpi, .live-pill {
+      background: linear-gradient(180deg, var(--surface-top), var(--surface)) !important;
+      border: 1px solid var(--border) !important;
+      backdrop-filter: blur(2.5px) saturate(116%);
+      -webkit-backdrop-filter: blur(2.5px) saturate(116%);
+      box-shadow: 0 4px 20px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,200,120,.06);
+      text-shadow: 0 1px 3px rgba(0,0,0,.88), 0 0 8px rgba(0,0,0,.38);
+      transition: border-color .2s ease;
+    }
+    html[data-theme="light"] .card,
+    html[data-theme="light"] .kpi,
+    html[data-theme="light"] .live-pill {
+      text-shadow: none;
+      box-shadow: 0 2px 10px rgba(90,30,40,.06), 0 0 0 1px rgba(168,42,58,.06);
+    }
+    .card:hover, .kpi:hover {
+      border-color: var(--border-2) !important;
+    }
+    .selected-camp, .acc-item, .camp-item, .hist-item, .log-box, .dropzone {
+      background: var(--surface-2) !important;
+      border-color: var(--border) !important;
+    }
+    .dropzone {
+      border: 1.5px dashed rgba(255, 200, 87, .35) !important;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--crimson) !important;
+      background: rgba(255, 77, 90, .10) !important;
+    }
+    .tag-pro {
+      background: linear-gradient(135deg, #ff4d5a, #ffc857) !important;
+      color: #140c0e !important;
+    }
+    .btn-brand, .btn-primary {
+      background: linear-gradient(135deg, #ff4d5a, #ff7a59) !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(255, 200, 87, .28) !important;
+      box-shadow: 0 2px 10px rgba(255, 77, 90, .28);
+      text-shadow: none !important;
+    }
+    .tab-btn.active {
+      background: linear-gradient(90deg, rgba(255, 77, 90, .22), rgba(255, 200, 87, .10)) !important;
+      color: #ffffff !important;
+      border-color: rgba(255, 77, 90, .35) !important;
+    }
+    html[data-theme="light"] .tab-btn.active { color: #1e1316 !important; }
+    input[type="text"], input[type="number"], input[type="tel"], textarea {
+      background: rgba(10, 7, 13, .45) !important;
+      border-color: var(--border) !important;
+      color: var(--text) !important;
+    }
+    html[data-theme="light"] input[type="text"],
+    html[data-theme="light"] input[type="number"],
+    html[data-theme="light"] input[type="tel"],
+    html[data-theme="light"] textarea {
+      background: rgba(255, 255, 255, .75) !important;
+    }
+    .start-hero .time-big { color: #ffc857 !important; }
+    .topbar h1 { font-size: 17px !important; }
+    @media (max-width: 640px) {
+      .kpi-grid { gap: 8px !important; }
+      .card { padding: 13px !important; }
+    }
+
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Topbar -->
+    <div class="topbar">
+      <div class="brand-title">
+        <h1>🎯 美团粉丝群多账号自动抽奖</h1>
+        <span class="tag-pro">MISSION CONTROL</span>
+      </div>
+      <div class="live-pill">
+        <span class="pulse"></span>
+        <span>本地引擎在线 · <span id="liveClock">--:--:--</span></span>
+      </div>
+    </div>
+
+    <!-- Top KPI Strip -->
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="label">已登录可用账号</div>
+        <div class="val" id="kpiAcc">0 / 0</div>
+        <div class="sub">UNI-TOKEN 最长 180 天</div>
+      </div>
+      <div class="kpi">
+        <div class="label">当前选中抽奖任务 ID</div>
+        <div class="val" id="kpiTaskId" style="color:var(--brand);font-family:ui-monospace,Consolas,monospace;">未选择</div>
+        <div class="sub" id="kpiTaskName">请上传二维码或从下方队列选择</div>
+      </div>
+      <div class="kpi">
+        <div class="label">开抢时间 / 服务器对时</div>
+        <div class="val" id="kpiStart" style="font-size:16px;">--</div>
+        <div class="sub" id="kpiOffset">等待解析活动获取时钟偏差</div>
+      </div>
+      <div class="kpi">
+        <div class="label">活动排期库 / 历史战绩</div>
+        <div class="val" id="kpiCounts">0 / 0</div>
+        <div class="sub">支持一次拖入多张海报</div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('console', this)">🚀 抢抽控制台</button>
+      <button class="tab-btn" onclick="switchTab('history', this)">🏆 历史战绩与截图</button>
+    </div>
+
+    <!-- TAB 1: Console -->
+    <div id="tab-console" class="tab-panel active">
+      <div class="main-grid">
+        <!-- Left: QR Upload + Campaign Queue -->
+        <div class="card">
+          <div class="card-head">
+            <h2>1. 二维码识别 & 活动排期库</h2>
+            <span style="font-size:12px;color:var(--muted);">支持多图拖拽 / Ctrl+V 截图</span>
+          </div>
+
+          <div id="dropzone" class="dropzone">
+            <div class="t1">📤 拖入单张或多张二维码海报，点击选择，或直接 Ctrl+V 粘贴微信截图</div>
+            <div class="t2">自动解短链 (dpurl.cn) → 提取任务 ID → 读取精确开抢时间并存入排期库</div>
+            <input id="fileInput" type="file" accept="image/*" multiple style="display:none" />
+          </div>
+
+          <div class="row">
+            <input id="urlInput" type="text" placeholder="或直接粘贴美团活动链接 / dpurl.cn 短链..." />
+            <button class="btn-ghost" onclick="parseManualUrl()">解析链接</button>
+          </div>
+
+          <!-- Highlighted Selected Campaign -->
+          <div id="selectedCamp" class="selected-camp">
+            <div class="camp-hero">
+              <div>
+                <div style="font-size:11px;color:var(--muted);margin-bottom:3px;">抽奖任务 ID</div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span id="cId" class="id-badge">-</span>
+                  <button class="btn-ghost btn-sm" onclick="copyTaskId()">复制</button>
+                </div>
+              </div>
+              <div class="start-hero">
+                <div style="font-size:11px;color:var(--muted);">精确开抢时间</div>
+                <div id="cStartBig" class="time-big">-</div>
+                <div id="cBrandMeta" style="font-size:11px;color:var(--brand);margin-top:2px;">-</div>
+              </div>
+            </div>
+            <div class="kv">
+              <div class="k">活动名称</div><div id="cName">-</div>
+              <div class="k">活动时段</div><div id="cRange">-</div>
+              <div class="k">库存状态</div><div id="cStatus">-</div>
+              <div class="k">奖品列表</div><div id="cPrizes">-</div>
+            </div>
+            <div id="countdownBar" class="countdown-bar"></div>
+          </div>
+
+          <!-- Campaign Queue -->
+          <div style="margin-top:14px;font-size:12px;color:var(--muted);display:flex;justify-content:space-between;">
+            <span>已解析的活动排期（点击切换目标）</span>
+            <span id="queueCount">0 个活动</span>
+          </div>
+          <div id="campQueue" class="camp-queue"></div>
+        </div>
+
+        <!-- Right: Multi-Account Manager -->
+        <div class="card">
+          <div class="card-head">
+            <h2>2. 多账号管理（勾选参与）</h2>
+            <div style="display:flex;gap:6px;">
+              <button class="btn-ghost btn-sm" onclick="toggleSelectAll()">全选/反选</button>
+              <button class="btn-ghost btn-sm" id="btnCheckAll" onclick="checkAllAccounts()">一键全检</button>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:0;">
+            <input id="newAccName" type="text" placeholder="新账号备注（如：小号3 / 138xxxx）" />
+            <button class="btn-brand" onclick="addAccount()">+ 添加账号</button>
+          </div>
+
+          <div id="accList" class="acc-list"></div>
+        </div>
+      </div>
+
+      <!-- Bottom: Execution Panel -->
+      <div class="card" style="margin-top:16px;">
+        <div class="card-head">
+          <h2>3. 自动化抽奖执行引擎</h2>
+          <span id="jobSummary" style="font-size:12px;color:var(--muted);">就绪</span>
+        </div>
+        <div class="exec-bar">
+          <div class="opts">
+            <label><input type="checkbox" id="optHeadless" checked /> 静默无头运行（不弹窗）</label>
+            <label><input type="checkbox" id="optDryRun" /> 演练模式（只测登录与按钮）</label>
+            <label>错峰间隔(ms): <input type="number" id="optStagger" value="150" style="width:72px;padding:4px 8px;" /></label>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btnStart" class="btn-brand" onclick="startLottery()">🚀 立即开抢 / 挂机</button>
+            <button id="btnSchedule" class="btn-ok" onclick="addToSchedule()">⏰ 加入预约队列（前2分自启）</button>
+            <button id="btnStop" class="btn-danger" onclick="stopLottery()" style="display:none;">⏹ 停止任务</button>
+            <button class="btn-ghost btn-sm" onclick="testNotify()" title="测试结果推送通知">🔔 测通知</button>
+          </div>
+        </div>
+        <div id="jobArea" style="margin-top:12px;">
+          <div style="font-size:13px;color:var(--muted);">上传/选择一个活动并勾选账号后，点击「进入自动化抽奖流程」。</div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <div class="card-head">
+          <h2>4. ⏰ 多活动预约队列（0 内存待机 · 开抢前 2 分钟自动启动 + 抽完自动推送结果）</h2>
+          <span id="schCount" style="font-size:12px;color:var(--muted);">0 个待执行</span>
+        </div>
+        <div id="scheduleList" style="display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:13px;color:var(--muted);">暂无预约活动。上传多个不同时间的二维码后，点「加入预约队列」即可排队自动抢。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: History -->
+    <div id="tab-history" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>🏆 历史抽奖战绩与结果截图</h2>
+          <button class="btn-danger btn-sm" onclick="clearHistory()">清空历史</button>
+        </div>
+        <div id="histGrid" class="hist-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="lightbox" class="lightbox" onclick="this.classList.remove('show')">
+    <img id="lightboxImg" src="" alt="大图预览" />
+  </div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let accounts = [];
+    let campaigns = [];
+    let historyList = [];
+    let currentCampaign = null;
+    let selectedAccIds = new Set();
+    let countdownTimer = null;
+
+    const STEP_NAMES = ['启动浏览器', '倒计时', '到点刷新', '领每日机会', '转盘抽奖'];
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
+    }
+
+    function openLightbox(src) {
+      document.getElementById('lightboxImg').src = src;
+      document.getElementById('lightbox').classList.add('show');
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + name).classList.add('active');
+      if (name === 'history') loadHistory();
+    }
+
+    const API_BASE = location.pathname.startsWith('/meituan') ? '/meituan' : '';
+    async function api(path, opts = {}) {
+      if (typeof path === 'string' && path.startsWith('/')) path = API_BASE + path;
+      const res = await fetch(path, opts);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `请求失败 (${res.status})`);
+      return data;
+    }
+
+    // Live clock
+    setInterval(() => {
+      const offset = currentCampaign?.serverOffsetMs || 0;
+      const d = new Date(Date.now() + offset);
+      document.getElementById('liveClock').textContent = d.toTimeString().slice(0, 8);
+    }, 500);
+
+    // ---- Drag/Drop/Paste Multi-QR Upload ----
+    const dz = document.getElementById('dropzone');
+    const fi = document.getElementById('fileInput');
+    dz.addEventListener('click', () => fi.click());
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault(); dz.classList.remove('dragover');
+      if (e.dataTransfer.files?.length) uploadQrFiles(Array.from(e.dataTransfer.files));
+    });
+    fi.addEventListener('change', () => {
+      if (fi.files?.length) uploadQrFiles(Array.from(fi.files));
+      fi.value = '';
+    });
+    window.addEventListener('paste', e => {
+      const files = [];
+      for (const it of (e.clipboardData?.items || [])) {
+        if (it.type.startsWith('image/')) {
+          const f = it.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+      if (files.length) uploadQrFiles(files);
+    });
+
+    async function uploadQrFiles(files) {
+      toast(`正在识别 ${files.length} 张二维码...`);
+      let okCount = 0;
+      let lastCamp = null;
+      for (const f of files) {
+        const fd = new FormData();
+        fd.append('file', f);
+        try {
+          const data = await api('/api/parse-qr', { method: 'POST', body: fd });
+          lastCamp = data.campaign;
+          campaigns = data.campaigns || campaigns;
+          okCount++;
+        } catch (e) {
+          toast(`${f.name || '图片'} 识别失败: ${e.message}`);
+        }
+      }
+      if (lastCamp) {
+        selectCampaign(lastCamp);
+        renderCampaignQueue();
+        toast(`成功识别 ${okCount}/${files.length} 张！任务 ID: ${lastCamp.campaignId}`);
+      }
+    }
+
+    async function parseManualUrl() {
+      const url = document.getElementById('urlInput').value.trim();
+      if (!url) return toast('请先粘贴活动链接或短链');
+      toast('正在解析链接...');
+      try {
+        const data = await api('/api/parse-url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+        campaigns = data.campaigns || campaigns;
+        selectCampaign(data.campaign);
+        renderCampaignQueue();
+        toast(`解析成功！任务 ID: ${data.campaign.campaignId}`);
+      } catch (e) { toast('解析失败: ' + e.message); }
+    }
+
+    function copyTaskId() {
+      if (!currentCampaign?.campaignId) return;
+      navigator.clipboard?.writeText(currentCampaign.campaignId);
+      toast(`已复制任务 ID: ${currentCampaign.campaignId}`);
+    }
+
+    function selectCampaign(c) {
+      currentCampaign = c;
+      document.getElementById('urlInput').value = c.url || '';
+      document.getElementById('cId').textContent = c.campaignId;
+      document.getElementById('cStartBig').textContent = c.startTimeStr || 'N/A';
+      document.getElementById('cBrandMeta').textContent = `${c.brandName || '美团活动'} · tenant ${c.tenantId}`;
+      document.getElementById('cName').textContent = c.name || '-';
+      document.getElementById('cRange').textContent = `${c.startTimeStr} ~ ${(c.endTimeStr || '').slice(11)}`;
+      document.getElementById('cStatus').textContent = `${c.statusTitle || c.phase} ${c.stock ? '· 总库存 ' + c.stock : ''}`;
+      document.getElementById('cPrizes').textContent = (c.prizes || []).join(' / ') || '-';
+      document.getElementById('selectedCamp').classList.add('show');
+
+      // Update Top KPIs
+      document.getElementById('kpiTaskId').textContent = c.campaignId;
+      document.getElementById('kpiTaskName').textContent = c.name || '-';
+      document.getElementById('kpiStart').textContent = c.startTimeStr || '--';
+      document.getElementById('kpiOffset').textContent = `美团服务器偏差 ${c.serverOffsetMs > 0 ? '+' : ''}${c.serverOffsetMs || 0} ms`;
+
+      clearInterval(countdownTimer);
+      const bar = document.getElementById('countdownBar');
+      const tick = () => {
+        const nowServer = Date.now() + (c.serverOffsetMs || 0);
+        const diff = (c.startTime || 0) - nowServer;
+        if (c.startTime && diff > 0) {
+          const s = Math.floor(diff / 1000);
+          const h = String(Math.floor(s / 3600)).padStart(2, '0');
+          const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+          const sec = String(s % 60).padStart(2, '0');
+          bar.textContent = `⏳ 距离开抢还有 ${h}:${m}:${sec}（已自动校准美团服务器时间）`;
+        } else if (c.endTime && nowServer < c.endTime) {
+          bar.textContent = '🟢 活动正在进行中，可立即开抽！';
+        } else {
+          bar.textContent = '⚪ 该期活动已结束（可用「演练模式」测试流程，实战请拖入新一期二维码）';
+        }
+      };
+      tick();
+      countdownTimer = setInterval(tick, 500);
+      renderCampaignQueue();
+    }
+
+    async function loadCampaigns() {
+      try {
+        const data = await api('/api/campaigns');
+        campaigns = data.campaigns || [];
+        if (!currentCampaign && campaigns.length) selectCampaign(campaigns[0]);
+        renderCampaignQueue();
+        updateCountsKpi();
+      } catch {}
+    }
+
+    async function deleteCampaign(e, cid) {
+      e.stopPropagation();
+      await api(`/api/campaigns/${cid}`, { method: 'DELETE' });
+      campaigns = campaigns.filter(c => String(c.campaignId) !== String(cid));
+      if (currentCampaign && String(currentCampaign.campaignId) === String(cid)) {
+        currentCampaign = campaigns[0] || null;
+        if (currentCampaign) selectCampaign(currentCampaign);
+        else document.getElementById('selectedCamp').classList.remove('show');
+      }
+      renderCampaignQueue();
+      updateCountsKpi();
+    }
+
+    function renderCampaignQueue() {
+      document.getElementById('queueCount').textContent = `${campaigns.length} 个活动`;
+      const el = document.getElementById('campQueue');
+      if (!campaigns.length) {
+        el.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px 0;">暂无排期记录，拖入二维码海报即可自动入库。</div>';
+        return;
+      }
+      el.innerHTML = campaigns.map(c => {
+        const active = currentCampaign && String(currentCampaign.campaignId) === String(c.campaignId) ? 'active' : '';
+        const pLabel = { upcoming: '待开抢', active: '进行中', ended: '已结束' }[c.phase] || c.phase;
+        return `
+          <div class="camp-row ${active}" onclick='selectCampaign(${JSON.stringify(c).replace(/'/g, "&#39;")})'>
+            <div style="min-width:0;">
+              <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <span style="color:var(--brand);font-family:ui-monospace,Consolas,monospace;margin-right:6px;">#${c.campaignId}</span>${c.name}
+              </div>
+              <div class="meta">${c.brandName || ''} · 开抢 ${c.startTimeStr}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <span class="badge ${c.phase}">${pLabel}</span>
+              <button class="btn-ghost btn-sm" onclick="deleteCampaign(event, '${c.campaignId}')">×</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      updateCountsKpi();
+    }
+
+    // ---- Accounts ----
+    async function loadAccounts() {
+      try {
+        const data = await api('/api/accounts');
+        accounts = data.accounts || [];
+        const validCount = accounts.filter(a => a.status === 'valid').length;
+        document.getElementById('kpiAcc').textContent = `${validCount} / ${accounts.length}`;
+
+        if (selectedAccIds.size === 0 && accounts.length) {
+          accounts.forEach(a => selectedAccIds.add(a.id));
+        }
+
+        const el = document.getElementById('accList');
+        if (!accounts.length) {
+          el.innerHTML = '<div style="color:var(--muted);font-size:13px;">还没有账号，请先添加并登录。</div>';
+          return;
+        }
+        el.innerHTML = accounts.map(a => {
+          const checked = selectedAccIds.has(a.id) ? 'checked' : '';
+          const days = a.token_days_left ?? 0;
+          const pct = Math.max(0, Math.min(100, Math.round((days / 180) * 100)));
+          const statusLabel = {
+            valid: `有效 · 剩 ${days} 天`,
+            expired: '已失效 / 未登录',
+            logging_in: '登录窗口打开中...',
+            unknown: '待检测',
+            unverified: '未登录'
+          }[a.status] || a.status;
+          const safeName = String(a.name).replace(/'/g, '');
+          const loginBtn = `<button class="btn-primary btn-sm" onclick="openSmsModal('${a.id}', '${safeName}')">📱 登录</button><button class="btn-ghost btn-sm" onclick="openImportModal('${a.id}', '${safeName}')">Cookie</button>`;
+          return `
+            <div class="acc-item">
+              <div class="acc-left">
+                <input type="checkbox" ${checked} onchange="toggleAcc('${a.id}', this.checked)" />
+                <div>
+                  <div style="font-weight:600;font-size:13.5px;">${a.name}</div>
+                  <div style="font-size:12px;color:var(--muted);"><span class="dot ${a.status}"></span>${statusLabel}</div>
+                  ${a.status === 'valid' ? `<div class="health-bar"><div class="health-fill" style="width:${pct}%"></div></div>` : ''}
+                </div>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                ${loginBtn}
+                <button class="btn-ghost btn-sm" onclick="checkAccount('${a.id}')">检测</button>
+                <button class="btn-danger btn-sm" onclick="deleteAccount('${a.id}')">删</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch {}
+    }
+
+    function toggleAcc(id, checked) {
+      if (checked) selectedAccIds.add(id); else selectedAccIds.delete(id);
+    }
+
+    function toggleSelectAll() {
+      if (selectedAccIds.size === accounts.length) selectedAccIds.clear();
+      else accounts.forEach(a => selectedAccIds.add(a.id));
+      loadAccounts();
+    }
+
+    async function checkAllAccounts() {
+      const btn = document.getElementById('btnCheckAll');
+      btn.disabled = true; btn.textContent = '检测中...';
+      toast('正在批量静默检测全部账号登录态...');
+      try {
+        await api('/api/accounts/check-all', { method: 'POST' });
+        await loadAccounts();
+        toast('全部账号检测完成！');
+      } catch (e) { toast(e.message); }
+      finally { btn.disabled = false; btn.textContent = '一键全检'; }
+    }
+
+    async function addAccount() {
+      const inp = document.getElementById('newAccName');
+      try {
+        const data = await api('/api/accounts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: inp.value.trim() })
+        });
+        inp.value = '';
+        selectedAccIds.add(data.account.id);
+        await loadAccounts();
+        toast(`已添加 ${data.account.name}，请点击「📱 登录」输入手机号验证码`);
+      } catch (e) { toast(e.message); }
+    }
+
+    async function startLogin(id) {
+      try {
+        const data = await api(`/api/accounts/${id}/login`, { method: 'POST' });
+        toast(data.message);
+        await loadAccounts();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function finishLogin(id) {
+      await api(`/api/accounts/${id}/login/finish`, { method: 'POST' });
+      toast('正在保存并验证登录态...');
+      setTimeout(loadAccounts, 2500);
+    }
+
+    async function checkAccount(id) {
+      toast('正在静默检测登录态...');
+      try {
+        const data = await api(`/api/accounts/${id}/check`, { method: 'POST' });
+        await loadAccounts();
+        toast(`${data.account.name}: ${data.account.status === 'valid' ? '✅ 登录有效' : '❌ 未登录或已失效'}`);
+      } catch (e) { toast(e.message); }
+    }
+
+    async function deleteAccount(id) {
+      if (!confirm('确认删除该账号及其本地缓存吗？')) return;
+      await api(`/api/accounts/${id}`, { method: 'DELETE' });
+      selectedAccIds.delete(id);
+      await loadAccounts();
+    }
+
+    // ---- Jobs ----
+    async function startLottery() {
+      if (!currentCampaign) return toast('请先上传或选择一个活动！');
+      const ids = Array.from(selectedAccIds);
+      if (!ids.length) return toast('请至少勾选一个账号！');
+      try {
+        const data = await api('/api/jobs/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            campaign: currentCampaign,
+            account_ids: ids,
+            headless: document.getElementById('optHeadless').checked,
+            dry_run: document.getElementById('optDryRun').checked,
+            stagger_ms: Number(document.getElementById('optStagger').value || 150)
+          })
+        });
+        renderJob(data.job);
+        toast('已进入自动化抽奖流程！');
+      } catch (e) { toast(e.message); }
+    }
+
+    async function stopLottery() {
+      await api('/api/jobs/stop', { method: 'POST' });
+      toast('已发送停止信号...');
+    }
+
+    function copyLogs(logs) {
+      const txt = logs.map(l => typeof l === 'string' ? l : `[${l.time}] ${l.text}`).join('\n');
+      navigator.clipboard?.writeText(txt);
+      toast('已复制该账号日志');
+    }
+
+    function renderJob(job) {
+      const area = document.getElementById('jobArea');
+      const btnStart = document.getElementById('btnStart');
+      const btnStop = document.getElementById('btnStop');
+      if (!job) return;
+      const running = job.status === 'running' || job.status === 'stopping';
+      btnStart.disabled = running;
+      btnStop.style.display = running ? 'inline-block' : 'none';
+      document.getElementById('jobSummary').textContent =
+        `批次 #${job.job_id} · 任务ID ${job.campaign?.campaignId} (${job.campaign?.name}) · 状态: ${job.status}`;
+
+      const tasks = Object.values(job.tasks || {});
+      area.innerHTML = `<div class="task-grid">${tasks.map(t => {
+        const curStep = t.step || 0;
+        const stepsHtml = STEP_NAMES.map((name, i) => {
+          const idx = i + 1;
+          let cls = '';
+          if (t.state === 'error' && idx === curStep) cls = 'err';
+          else if (t.state === 'done' || idx < curStep) cls = 'done';
+          else if (idx === curStep) cls = 'cur';
+          return `<div class="step-node ${cls}">${name}</div>`;
+        }).join('');
+
+        const logsHtml = (t.logs || []).map(l => {
+          if (typeof l === 'string') return `<div class="log-line info"><span class="msg">${l}</span></div>`;
+          return `<div class="log-line ${l.level || 'info'}"><span class="ts">${l.time}</span><span class="msg">${l.text}</span></div>`;
+        }).join('');
+
+        return `
+          <div class="task-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong>${t.account_name}</strong>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span class="badge ${t.state === 'done' ? 'active' : (t.state === 'error' ? 'ended' : 'upcoming')}">${t.state}</span>
+                <button class="btn-ghost btn-sm" onclick='copyLogs(${JSON.stringify(t.logs || []).replace(/'/g, "&#39;")})'>复制日志</button>
+              </div>
+            </div>
+            <div class="steps">${stepsHtml}</div>
+            <div style="font-size:12.5px;margin-bottom:8px;color:#e2e8f0;">${t.message || ''}</div>
+            <div class="terminal">${logsHtml}</div>
+            ${t.screenshot ? `<img class="shot-thumb" src="${t.screenshot}" onclick="openLightbox('${t.screenshot}')" alt="抽奖结果" />` : ''}
+          </div>
+        `;
+      }).join('')}</div>`;
+    }
+
+    // ---- History ----
+    async function loadHistory() {
+      try {
+        const data = await api('/api/history');
+        historyList = data.history || [];
+        updateCountsKpi();
+        const el = document.getElementById('histGrid');
+        if (!historyList.length) {
+          el.innerHTML = '<div style="color:var(--muted);font-size:13px;">暂无历史抽奖战绩，实战完成后会自动保存记录与结果截图。</div>';
+          return;
+        }
+        el.innerHTML = historyList.map(h => `
+          <div class="hist-card">
+            <div style="font-size:12px;color:var(--muted);">${h.time}</div>
+            <div style="font-weight:700;margin:3px 0;">${h.accountName} · <span style="color:var(--brand);">#${h.campaignId}</span></div>
+            <div style="font-size:12.5px;color:#cbd5e1;">${h.campaignName || ''}</div>
+            ${h.screenshot ? `<img class="shot-thumb" src="${h.screenshot}" onclick="openLightbox('${h.screenshot}')" />` : ''}
+          </div>
+        `).join('');
+      } catch {}
+    }
+
+    async function clearHistory() {
+      if (!confirm('确认清空全部历史战绩记录吗？')) return;
+      await api('/api/history', { method: 'DELETE' });
+      loadHistory();
+    }
+
+    function updateCountsKpi() {
+      document.getElementById('kpiCounts').textContent = `${campaigns.length} / ${historyList.length}`;
+    }
+
+    async function pollStatus() {
+      try {
+        const data = await api('/api/jobs/status');
+        if (data.job) renderJob(data.job);
+      } catch {}
+    }
+
+    loadAccounts();
+    loadCampaigns();
+    loadHistory();
+    pollStatus();
+    setInterval(pollStatus, 1500);
+    setInterval(loadAccounts, 8000);
+  </script>
+
+  <div id="cookieModal" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;">
+    <div style="width:100%;max-width:540px;background:#161922;border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:18px;box-shadow:0 16px 48px rgba(0,0,0,.55);color:#f3f4f6;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="font-weight:700;font-size:15px;">🔑 导入美团账号 Cookie — <span id="cmAccName"></span></div>
+        <button class="btn-ghost btn-sm" onclick="closeImportModal()">✕</button>
+      </div>
+      <div style="font-size:12.5px;color:#9ca3af;line-height:1.6;margin-bottom:10px;">
+        支持以下任意一种格式直接粘贴：<br>
+        1. 浏览器 F12 → Network 任意美团请求的 <b>Cookie 请求头</b>（<code>token=...; userId=...</code>）<br>
+        2. <b>Cookie-Editor</b> 插件导出的 JSON 数组<br>
+        3. Playwright 导出的 <code>storage_state.json</code>
+      </div>
+      <textarea id="cmInput" rows="6" placeholder="在此粘贴 Cookie 字符串或 JSON..." style="width:100%;box-sizing:border-box;background:#0e1017;color:#f3f4f6;border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:10px;font-family:ui-monospace,monospace;font-size:12px;resize:vertical;"></textarea>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn-ghost btn-sm" onclick="closeImportModal()">取消</button>
+        <button class="btn-primary btn-sm" id="cmSubmitBtn" onclick="submitImportCookie()">导入并在线验证</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    let _cmAccId = null;
+    function openImportModal(id, name) {
+      _cmAccId = id;
+      document.getElementById('cmAccName').textContent = name || id;
+      document.getElementById('cmInput').value = '';
+      document.getElementById('cookieModal').style.display = 'flex';
+      setTimeout(() => document.getElementById('cmInput').focus(), 50);
+    }
+    function closeImportModal() {
+      document.getElementById('cookieModal').style.display = 'none';
+      _cmAccId = null;
+    }
+    async function submitImportCookie() {
+      if (!_cmAccId) return;
+      const val = document.getElementById('cmInput').value.trim();
+      if (!val) return toast('请先粘贴 Cookie 或 JSON 内容');
+      const btn = document.getElementById('cmSubmitBtn');
+      btn.disabled = true; btn.textContent = '导入并验证中...';
+      try {
+        const data = await api(`/api/accounts/${_cmAccId}/import-cookie`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cookie: val })
+        });
+        closeImportModal();
+        await loadAccounts();
+        const st = data.account?.status === 'valid';
+        toast(st ? `✅ ${data.account.name} 导入成功（有效，剩 ${data.account.token_days_left ?? '?'} 天）` : `⚠️ 已写入 Cookie，但校验未登录（请检查是否包含有效 token）`);
+      } catch (e) {
+        toast('❌ 导入失败：' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '导入并在线验证';
+      }
+    }
+  </script>
+
+  <div id="smsModal" style="display:none;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.68);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;">
+    <div style="width:100%;max-width:440px;background:#161922;border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:18px;box-shadow:0 16px 48px rgba(0,0,0,.55);color:#f3f4f6;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="font-weight:700;font-size:15px;">📱 手机验证码登录 — <span id="smAccName"></span></div>
+        <button class="btn-ghost btn-sm" onclick="closeSmsModal()">✕</button>
+      </div>
+      <div style="font-size:12.5px;color:#9ca3af;line-height:1.55;margin-bottom:12px;">
+        服务器后台浏览器自动打开美团并获取短信验证码，登录成功后自动保存 180 天 Cookie（手机上也能直接操作）。
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <input id="smPhone" type="tel" maxlength="11" placeholder="请输入 11 位美团手机号" style="flex:1;background:#0e1017;color:#f3f4f6;border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:9px 11px;font-size:14px;" />
+        <button class="btn-primary btn-sm" id="smSendBtn" onclick="doSmsSend()" style="white-space:nowrap;">发送验证码</button>
+      </div>
+      <div id="smHint" style="font-size:12px;color:#fbbf24;margin-bottom:10px;min-height:18px;"></div>
+      <div id="smShotWrap" style="display:none;margin-bottom:10px;text-align:center;"><img id="smShot" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid rgba(255,255,255,.15);" /></div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input id="smCode" type="tel" maxlength="6" placeholder="输入收到的短信验证码" style="flex:1;background:#0e1017;color:#f3f4f6;border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:9px 11px;font-size:14px;" />
+        <button class="btn-ok btn-sm" id="smVerifyBtn" onclick="doSmsVerify()" disabled style="white-space:nowrap;">确认登录</button>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn-ghost btn-sm" onclick="closeSmsModal()">关闭</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    let _smAccId = null;
+    function openSmsModal(id, name) {
+      _smAccId = id;
+      document.getElementById('smAccName').textContent = name || id;
+      document.getElementById('smPhone').value = '';
+      document.getElementById('smCode').value = '';
+      document.getElementById('smHint').textContent = '';
+      document.getElementById('smShotWrap').style.display = 'none';
+      document.getElementById('smVerifyBtn').disabled = true;
+      document.getElementById('smsModal').style.display = 'flex';
+      setTimeout(() => document.getElementById('smPhone').focus(), 50);
+    }
+    function closeSmsModal() {
+      document.getElementById('smsModal').style.display = 'none';
+      _smAccId = null;
+    }
+    async function doSmsSend() {
+      if (!_smAccId) return;
+      const phone = document.getElementById('smPhone').value.trim();
+      if (!/^1\d{10}$/.test(phone)) return toast('请输入 11 位手机号');
+      const btn = document.getElementById('smSendBtn');
+      const hint = document.getElementById('smHint');
+      btn.disabled = true; btn.textContent = '发送中...';
+      hint.style.color = '#9ca3af';
+      hint.textContent = '正在后台打开美团并点击获取验证码，约需 5-10 秒...';
+      try {
+        const data = await api(`/api/accounts/${_smAccId}/sms/send`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone })
+        });
+        const wrap = document.getElementById('smShotWrap');
+        const img = document.getElementById('smShot');
+        if (data.screenshot && wrap && img) {
+          img.src = API_BASE + data.screenshot;
+          wrap.style.display = 'block';
+        }
+        if (data.ok === false) {
+          hint.style.color = '#f87171';
+          hint.textContent = data.error || '发送验证码失败';
+          return;
+        }
+        if (data.already_logged_in) {
+          toast('✅ 该账号已登录，无需验证码');
+          closeSmsModal();
+          await loadAccounts();
+          return;
+        }
+        hint.style.color = '#34d399';
+        hint.textContent = data.message || '验证码已发送，请查收短信并在下方输入';
+        document.getElementById('smVerifyBtn').disabled = false;
+        document.getElementById('smCode').focus();
+      } catch (e) {
+        hint.style.color = '#f87171';
+        hint.textContent = e.message;
+      } finally {
+        btn.disabled = false; btn.textContent = '重新发送';
+      }
+    }
+    async function doSmsVerify() {
+      if (!_smAccId) return;
+      const code = document.getElementById('smCode').value.trim();
+      if (code.length < 4) return toast('请输入收到的短信验证码');
+      const btn = document.getElementById('smVerifyBtn');
+      const hint = document.getElementById('smHint');
+      btn.disabled = true; btn.textContent = '登录中...';
+      hint.style.color = '#9ca3af';
+      hint.textContent = '正在提交验证码并保存登录态...';
+      try {
+        const data = await api(`/api/accounts/${_smAccId}/sms/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+        closeSmsModal();
+        await loadAccounts();
+        toast(`✅ ${data.account?.name || ''} 登录成功（剩 ${data.account?.token_days_left ?? 180} 天）`);
+      } catch (e) {
+        hint.style.color = '#f87171';
+        hint.textContent = e.message;
+      } finally {
+        btn.disabled = false; btn.textContent = '确认登录';
+      }
+    }
+  </script>
+
+  <script>
+    (() => {
+      if (window.self !== window.top) {
+        document.documentElement.classList.add('in-statd');
+        const syncTheme = () => {
+          try {
+            const pt = window.parent.document.documentElement.getAttribute('data-theme');
+            if (pt) document.documentElement.setAttribute('data-theme', pt);
+            else document.documentElement.removeAttribute('data-theme');
+          } catch (_) {}
+        };
+        syncTheme();
+        try {
+          new MutationObserver(syncTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+        } catch (_) {}
+
+        const postH = () => {
+          const h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight, 620);
+          window.parent.postMessage({ type: 'mt-resize', height: h + 16 }, '*');
+        };
+        if (window.ResizeObserver) new ResizeObserver(postH).observe(document.body);
+        window.addEventListener('load', postH);
+        setInterval(postH, 1200);
+        postH();
+      }
+    })();
+  </script>
+
+  <script>
+    async function loadSchedules() {
+      try {
+        const data = await api('/api/schedules');
+        const list = data.schedules || [];
+        const pending = list.filter(x => x.status === 'pending' || x.status === 'running').length;
+        const cntEl = document.getElementById('schCount');
+        if (cntEl) cntEl.textContent = `${pending} 个待执行 / 共 ${list.length} 条`;
+        const box = document.getElementById('scheduleList');
+        if (!box) return;
+        if (!list.length) {
+          box.innerHTML = '<div style="font-size:13px;color:var(--muted);">暂无预约活动。上传多个不同时间的二维码后，点「加入预约队列」即可排队自动抢。</div>';
+          return;
+        }
+        const tagMap = {
+          pending: '<span style="color:#ffc857;font-weight:700;">⏳ 待触发</span>',
+          running: '<span style="color:#3ddc97;font-weight:700;">🚀 抢抽中</span>',
+          done: '<span style="color:#3ddc97;">✅ 已完成</span>',
+          failed: '<span style="color:#ff4d5a;">❌ 失败</span>',
+          expired: '<span style="color:var(--muted);">已过期</span>'
+        };
+        box.innerHTML = list.map(x => `
+          <div class="acc-item" style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:650;font-size:13.5px;">${x.campaign_name} <span style="font-size:12px;color:var(--muted);">#${x.campaign_id}</span></div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+                ${tagMap[x.status] || x.status} · 开抢：<b>${x.start_text}</b> · 自启：${x.trigger_text} · 账号数：${(x.account_ids||[]).length}${x.note ? ' · ' + x.note : ''}
+              </div>
+            </div>
+            <button class="btn-danger btn-sm" onclick="deleteSchedule('${x.id}')">取消</button>
+          </div>
+        `).join('');
+      } catch (_) {}
+    }
+
+    async function addToSchedule() {
+      if (!currentCampaign) return toast('请先上传或选择一个活动！');
+      const ids = Array.from(selectedAccIds);
+      if (!ids.length) return toast('请至少勾选一个账号！');
+      try {
+        const data = await api('/api/schedules', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            campaign: currentCampaign,
+            account_ids: ids,
+            lead_ms: 0,
+            stagger_ms: parseInt(document.getElementById('optStagger').value || '150', 10)
+          })
+        });
+        toast(`⏰ 已加入预约队列！将于 ${data.schedule.trigger_text} 自动启动`);
+        await loadSchedules();
+      } catch (e) { toast('❌ ' + e.message); }
+    }
+
+    async function deleteSchedule(id) {
+      try {
+        await api('/api/schedules/' + id, { method: 'DELETE' });
+        toast('已移除预约');
+        await loadSchedules();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function testNotify() {
+      toast('正在发送 QQ + Bark 测试通知...');
+      try {
+        const d = await api('/api/notify/test', { method: 'POST' });
+        toast('✅ ' + (d.message || '通知已发送'));
+      } catch (e) { toast('❌ ' + e.message); }
+    }
+
+    loadSchedules();
+    setInterval(loadSchedules, 10000);
+  </script>
+</body>
+</html>

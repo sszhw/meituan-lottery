@@ -1,0 +1,18 @@
+# Python & venv
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Runtime state, cookies, profiles, and personal data (NEVER commit)
+accounts.json
+campaigns.json
+history.json
+schedules.json
+profiles/
+browser_profile/
+results/
+*.env
+*.bak*
+*.log
