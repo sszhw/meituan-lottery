@@ -382,6 +382,147 @@
       .card { padding: 13px !important; }
     }
 
+  
+    /* ═══ 二次视觉精修：紧凑玻璃布局 + 手机端适配 + 精致按钮与日志终端 ═══ */
+    .topbar {
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, var(--surface-top), var(--surface));
+      border: 1px solid var(--border);
+      backdrop-filter: blur(2.5px) saturate(116%);
+      -webkit-backdrop-filter: blur(2.5px) saturate(116%);
+      margin-bottom: 14px !important;
+    }
+    .topbar .brand-title h1 {
+      font-size: 16px !important;
+      letter-spacing: .01em;
+      background: linear-gradient(90deg, #ffffff 0%, #ffe09e 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    html[data-theme="light"] .topbar .brand-title h1 {
+      background: linear-gradient(90deg, #1e1316 0%, #c82d3e 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .kpi {
+      position: relative;
+      overflow: hidden;
+      padding: 12px 14px !important;
+      border-radius: 13px !important;
+    }
+    .kpi::before {
+      content: "";
+      position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px;
+      background: linear-gradient(180deg, #ff4d5a, #ffc857);
+      opacity: .75;
+    }
+    .kpi .label { font-size: 11px !important; letter-spacing: .04em; text-transform: uppercase; }
+    .kpi .val { font-size: 21px !important; margin-top: 2px; }
+
+    .tabs {
+      border-bottom: none !important;
+      padding: 4px !important;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      display: inline-flex !important;
+      gap: 4px !important;
+      margin-bottom: 14px !important;
+      backdrop-filter: blur(2.5px);
+    }
+    .tab-btn {
+      padding: 6px 14px !important;
+      font-size: 13px !important;
+      border-radius: 8px !important;
+      transition: all .15s ease;
+    }
+
+    .card {
+      border-radius: 15px !important;
+      padding: 15px 16px !important;
+    }
+    .card-head {
+      padding-bottom: 10px;
+      margin-bottom: 12px !important;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-head h2 {
+      font-size: 14px !important;
+      letter-spacing: .02em;
+      display: flex; align-items: center; gap: 6px;
+    }
+
+    .acc-item {
+      padding: 10px 12px !important;
+      border-radius: 11px !important;
+      transition: border-color .15s ease, transform .15s ease;
+    }
+    .acc-item:hover { border-color: var(--border-2) !important; }
+    .health-bar {
+      height: 4px !important; border-radius: 99px !important;
+      background: rgba(255,255,255,.10) !important; margin-top: 5px !important;
+    }
+    .health-fill {
+      background: linear-gradient(90deg, #ff4d5a, #ffc857, #3ddc97) !important;
+      border-radius: 99px !important;
+    }
+
+    .exec-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 10px 12px; border-radius: 11px;
+      background: rgba(10, 7, 13, .30); border: 1px solid var(--border);
+    }
+    html[data-theme="light"] .exec-bar { background: rgba(255,255,255,.55); }
+    .exec-bar .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 12.5px; }
+
+    .btn-sm {
+      padding: 5px 10px !important;
+      border-radius: 7px !important;
+      font-size: 12px !important;
+    }
+    .btn-ghost {
+      background: rgba(255,255,255,.06) !important;
+      border: 1px solid var(--border) !important;
+    }
+    .btn-ghost:hover {
+      background: rgba(255,77,90,.12) !important;
+      border-color: var(--border-2) !important;
+    }
+
+    .terminal {
+      background: rgba(8, 6, 11, .58) !important;
+      border: 1px solid var(--border) !important;
+      border-radius: 9px !important;
+      padding: 8px 10px !important;
+      font-family: ui-monospace, "SF Mono", Consolas, monospace !important;
+      font-size: 11.5px !important;
+      line-height: 1.55 !important;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+    html[data-theme="light"] .terminal {
+      background: rgba(248, 243, 239, .88) !important;
+      color: #2b1d22 !important;
+    }
+
+    .task-card, .hist-card {
+      background: rgba(16, 12, 20, .38) !important;
+      border: 1px solid var(--border) !important;
+      border-radius: 12px !important;
+      padding: 12px 14px !important;
+    }
+    html[data-theme="light"] .task-card, html[data-theme="light"] .hist-card {
+      background: rgba(255, 252, 249, .72) !important;
+    }
+
+    @media (max-width: 640px) {
+      .topbar { padding: 10px 12px; gap: 8px; }
+      .acc-item { flex-direction: column; align-items: flex-start !important; gap: 8px; }
+      .exec-bar { flex-direction: column; align-items: stretch; }
+      .exec-bar button { flex: 1; text-align: center; }
+      .tabs { width: 100%; }
+      .tab-btn { flex: 1; text-align: center; }
+    }
+
   </style>
 </head>
 <body>
