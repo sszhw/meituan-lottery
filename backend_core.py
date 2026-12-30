@@ -1186,18 +1186,30 @@ class LotteryJobManager:
                             ctx.close()
                             return
 
-                        self._log(acc_id, "到点！正在刷新活动状态...", state="refreshing", level="action", step=3)
-                        for attempt in range(1, 13):
-                            if stop_event.is_set():
-                                break
+                        self._log(acc_id, "到点！正在刷新活动状态（最长重试 60s）...", state="refreshing", level="action", step=3)
+                        retry_deadline = time.time() + 60.0
+                        attempt = 0
+                        while not stop_event.is_set() and time.time() < retry_deadline:
+                            attempt += 1
                             captured.clear()
-                            page.reload(wait_until="networkidle", timeout=30000)
-                            page.wait_for_timeout(350)
-                            st = (((captured.get("/api/v1/crm/frontend/campaign/display") or {}).get("body") or {}).get("data") or {}).get("statusInfo") or {}
-                            if "未开始" not in (st.get("title") or ""):
-                                self._log(acc_id, f"第 {attempt} 次刷新：活动已开启！", level="success")
-                                break
-                            page.wait_for_timeout(250)
+                            try:
+                                page.reload(wait_until="domcontentloaded", timeout=15000)
+                            except Exception as exc:
+                                self._log(acc_id, f"第 {attempt} 次刷新超时/异常，继续重试: {exc}", level="warn")
+                                page.wait_for_timeout(400)
+                                continue
+                            # 等待 /campaign/display 接口返回（最多等 2.5s，每 150ms 检查一次）
+                            for _ in range(17):
+                                if "/api/v1/crm/frontend/campaign/display" in captured or stop_event.is_set():
+                                    break
+                                page.wait_for_timeout(150)
+                            disp = captured.get("/api/v1/crm/frontend/campaign/display")
+                            if disp:
+                                st = ((disp.get("body") or {}).get("data") or {}).get("statusInfo") or {}
+                                if "未开始" not in (st.get("title") or ""):
+                                    self._log(acc_id, f"第 {attempt} 次刷新：活动已开启！", level="success")
+                                    break
+                            page.wait_for_timeout(400)
 
                 if stop_event.is_set():
                     self._log(acc_id, "已取消。", state="cancelled", level="warn")
