@@ -66,9 +66,15 @@ class StartJobReq(BaseModel):
     stagger_ms: int = 150
 
 
+@app.get("/favicon.ico")
+def favicon():
+    from fastapi.responses import Response
+    return Response(status_code=204)
+
+
 @app.get("/", response_class=HTMLResponse)
 def index() -> FileResponse:
-    return FileResponse(WEB_DIR / "index.html")
+    return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-store, no-cache, must-revalidate"})
 
 
 @app.get("/api/accounts")

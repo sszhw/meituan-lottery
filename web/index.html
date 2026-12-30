@@ -566,7 +566,7 @@
     <!-- Tabs -->
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('console', this)">🚀 抢抽控制台</button>
-      <button class="tab-btn" onclick="switchTab('history', this)">🏆 抽奖历史与截图</button>
+      <button class="tab-btn" onclick="switchTab('history', this)">🏆 抽奖历史</button>
     </div>
 
     <!-- TAB 1: Console -->
@@ -954,6 +954,7 @@
             </div>
           `;
         }).join('');
+        if (typeof loadHistory === 'function') loadHistory();
       } catch {}
     }
 
@@ -1137,8 +1138,12 @@
             logs: [],
           });
         }
+        const nameToId = new Map();
+        for (const [id, obj] of accMap.entries()) nameToId.set(obj.name, id);
         for (const h of historyList) {
-          const key = h.accountId || h.accountName || 'unknown';
+          const key = (h.accountId && accMap.has(h.accountId))
+            ? h.accountId
+            : (nameToId.get(h.accountName) || h.accountId || h.accountName || 'unknown');
           if (!accMap.has(key)) {
             accMap.set(key, {
               id: key,
