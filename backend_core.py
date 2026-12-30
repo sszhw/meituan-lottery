@@ -1474,9 +1474,7 @@ def patrol_accounts_expiry(account_mgr: AccountManager, warn_days: float = 7.0, 
     notify_msg = "全部账号有效且未临期"
     if warnings and send_alert:
         title = f"美团抽奖账号预警（{len(warnings)} 个需关注）"
-        body = "每日巡检发现以下账号需要处理：
-" + "
-".join(warnings)
+        body = "每日巡检发现以下账号需要处理：\n" + "\n".join(warnings)
         notified, notify_msg = send_qq_bark_notify(title, body)
     return {
         "checked": len(accs),
