@@ -48,6 +48,7 @@ WATCH_API_SUFFIXES = (
     "/api/v1/crm/frontend/campaign/draw/receive",
     "/api/v1/crm/frontend/campaign/interactive/apply",
     "/api/v1/crm/frontend/campaign/award-results",
+    "/api/v1/crm/frontend/campaign/task/browse/participate",
 )
 
 
@@ -1129,7 +1130,7 @@ class LotteryJobManager:
                     captured[path] = {"status": resp.status, "body": body, "server_offset_ms": server_offset}
                     if any(
                         k in path
-                        for k in ("task/participate", "take-interactive-task", "draw/receive", "interactive/apply", "award-results")
+                        for k in ("task/participate", "task/browse/participate", "take-interactive-task", "draw/", "interactive/apply", "award-results", "lottery", "prize")
                     ):
                         evt = {"path": path, "status": resp.status, "body": body, "time": now_str()}
                         api_events.append(evt)
@@ -1234,6 +1235,15 @@ class LotteryJobManager:
                         chances=chances,
                     )
                 else:
+                    # 检查是否已达上限或未开通该店会员卡
+                    pv_body = (captured.get("/api/v1/crm/frontend/campaign/participate/pre-verify") or {}).get("body") or {}
+                    pv_title = ((pv_body.get("data") or {}).get("guideTitle") or "").strip()
+                    card_cnt = ((captured.get("/api/v1/crm/frontend/campaign/available-card-count") or {}).get("body") or {}).get("count")
+                    if pv_title and "上限" in pv_title:
+                        self._log(acc_id, f"提示：{pv_title}（本账号已抽过这期活动）", level="warn")
+                    elif card_cnt == 0:
+                        self._log(acc_id, "提示：该账号尚未开通此商家免费会员卡，需先在手机扫活动码免费入会一次", level="warn")
+
                     if chances <= 0 and has_task:
                         self._log(acc_id, "正在点击「每日登录」领取抽奖机会...", state="claiming", level="action", step=4)
                         try:
