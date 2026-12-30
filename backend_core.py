@@ -49,6 +49,7 @@ WATCH_API_SUFFIXES = (
     "/api/v1/crm/frontend/campaign/interactive/apply",
     "/api/v1/crm/frontend/campaign/award-results",
     "/api/v1/crm/frontend/campaign/task/browse/participate",
+    "/api/v1/crm/frontend/campaign/incentive-records",
 )
 
 
@@ -1130,7 +1131,7 @@ class LotteryJobManager:
                     captured[path] = {"status": resp.status, "body": body, "server_offset_ms": server_offset}
                     if any(
                         k in path
-                        for k in ("task/participate", "task/browse/participate", "take-interactive-task", "draw/", "interactive/apply", "award-results", "lottery", "prize")
+                        for k in ("task/participate", "task/browse/participate", "take-interactive-task", "draw/", "interactive/apply", "award-results", "incentive-records", "lottery", "prize")
                     ):
                         evt = {"path": path, "status": resp.status, "body": body, "time": now_str()}
                         api_events.append(evt)
@@ -1264,18 +1265,42 @@ class LotteryJobManager:
                         except Exception as exc:
                             self._log(acc_id, f"点击转盘异常: {exc}", level="warn")
 
-                    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-                    shot_name = f"{acc_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
-                    shot_path = RESULTS_DIR / shot_name
-                    page.screenshot(path=str(shot_path), full_page=False)
-                    shot_url = f"/results/{shot_name}"
+                    # 抽完自动点一次「我的」标签，读取美团官方 incentive-records 精确奖品名
+                    try:
+                        my_tab = page.get_by_text("我的", exact=True)
+                        if my_tab.count() > 0:
+                            my_tab.first.click(force=True, timeout=2500)
+                            page.wait_for_timeout(1800)
+                    except Exception:
+                        pass
+
+                    award_result = ""
+                    inc_body = (captured.get("/api/v1/crm/frontend/campaign/incentive-records") or {}).get("body") or {}
+                    inc_list = ((inc_body.get("data") or {}).get("incentiveRecords")) or []
+                    if inc_list:
+                        names = []
+                        for rec in inc_list[:3]:
+                            an = rec.get("awardName") or ""
+                            it = rec.get("issueTime") or ""
+                            if an:
+                                names.append(f"{an}" + (f" ({it})" if it else ""))
+                        if names:
+                            award_result = "🎁 中奖：" + " / ".join(names)
+                    if not award_result:
+                        if card_cnt == 0:
+                            award_result = "⚠️ 未开通该商家免费会员卡，需先手机扫活动码免费入会一次"
+                        elif pv_title and "上限" in pv_title:
+                            award_result = f"ℹ️ {pv_title}"
+                        else:
+                            award_result = "未中奖（暂无奖品记录）"
+
                     self._log(
                         acc_id,
-                        "自动抽奖流程已执行完毕，已保存结果截图。",
+                        f"抽奖完成 → {award_result}",
                         state="done",
-                        level="success",
+                        level="success" if "中奖" in award_result else "info",
                         step=5,
-                        screenshot=shot_url,
+                        award_result=award_result,
                         api_events=list(api_events),
                     )
                     self.history_store.add_record(
@@ -1286,7 +1311,7 @@ class LotteryJobManager:
                             "campaignName": campaign.get("name"),
                             "brandName": campaign.get("brandName"),
                             "accountName": acc["name"],
-                            "screenshot": shot_url,
+                            "awardResult": award_result,
                             "apiEvents": api_events,
                         }
                     )
@@ -1334,8 +1359,15 @@ def send_qq_bark_notify(title: str, message: str) -> tuple[bool, str]:
 
 
 def _extract_award_summary(task: dict[str, Any]) -> str:
+    if task.get("award_result"):
+        return str(task["award_result"])
     state = task.get("state")
     events = task.get("api_events") or []
+    for ev in reversed(events):
+        if "incentive-records" in str(ev.get("path") or ""):
+            recs = (((ev.get("body") or {}).get("data") or {}).get("incentiveRecords")) or []
+            if recs and recs[0].get("awardName"):
+                return f"🎁 中奖：{recs[0]['awardName']}"
     # Check draw/receive, interactive/apply, award-results bodies
     for ev in reversed(events):
         path = str(ev.get("path") or "")

@@ -539,7 +539,7 @@
     <div id="tab-history" class="tab-panel">
       <div class="card">
         <div class="card-head">
-          <h2>🏆 历史抽奖战绩与结果截图</h2>
+          <h2>🏆 历史抽奖战绩与奖品详情</h2>
           <button class="btn-danger btn-sm" onclick="clearHistory()">清空历史</button>
         </div>
         <div id="histGrid" class="hist-grid"></div>
@@ -952,7 +952,7 @@
             <div class="steps">${stepsHtml}</div>
             <div style="font-size:12.5px;margin-bottom:8px;color:#e2e8f0;">${t.message || ''}</div>
             <div class="terminal">${logsHtml}</div>
-            ${t.screenshot ? `<img class="shot-thumb" src="${t.screenshot}" onclick="openLightbox('${t.screenshot}')" alt="抽奖结果" />` : ''}
+            ${t.award_result ? `<div style="margin-top:8px;padding:7px 10px;border-radius:8px;font-size:12.5px;font-weight:700;background:${t.award_result.includes('中奖') ? 'rgba(61,220,151,.16)' : 'rgba(255,200,87,.12)'};border:1px solid ${t.award_result.includes('中奖') ? 'rgba(61,220,151,.38)' : 'rgba(255,200,87,.25)'};color:${t.award_result.includes('中奖') ? '#6ee7b7' : '#fde68a'};">${t.award_result}</div>` : ''}
           </div>
         `;
       }).join('')}</div>`;
@@ -966,17 +966,20 @@
         updateCountsKpi();
         const el = document.getElementById('histGrid');
         if (!historyList.length) {
-          el.innerHTML = '<div style="color:var(--muted);font-size:13px;">暂无历史抽奖战绩，实战完成后会自动保存记录与结果截图。</div>';
+          el.innerHTML = '<div style="color:var(--muted);font-size:13px;">暂无历史抽奖战绩，实战完成后会自动保存每个账号的奖品详情。</div>';
           return;
         }
-        el.innerHTML = historyList.map(h => `
+        el.innerHTML = historyList.map(h => {
+          const res = h.awardResult || '已完成（旧记录）';
+          const won = res.includes('中奖');
+          return `
           <div class="hist-card">
             <div style="font-size:12px;color:var(--muted);">${h.time}</div>
             <div style="font-weight:700;margin:3px 0;">${h.accountName} · <span style="color:var(--brand);">#${h.campaignId}</span></div>
-            <div style="font-size:12.5px;color:#cbd5e1;">${h.campaignName || ''}</div>
-            ${h.screenshot ? `<img class="shot-thumb" src="${h.screenshot}" onclick="openLightbox('${h.screenshot}')" />` : ''}
-          </div>
-        `).join('');
+            <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">${h.campaignName || ''}</div>
+            <div style="padding:7px 10px;border-radius:8px;font-size:12.5px;font-weight:700;background:${won ? 'rgba(61,220,151,.16)' : 'rgba(255,255,255,.06)'};border:1px solid ${won ? 'rgba(61,220,151,.35)' : 'var(--border)'};color:${won ? '#6ee7b7' : 'var(--text)'};">${res}</div>
+          </div>`;
+        }).join('');
       } catch {}
     }
 
