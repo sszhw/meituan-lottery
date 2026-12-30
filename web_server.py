@@ -21,6 +21,7 @@ from backend_core import (
     decode_qr_bytes,
     send_qq_bark_notify,
     sync_prizes_from_meituan,
+    patrol_accounts_expiry,
     fetch_campaign_display,
 )
 
@@ -162,6 +163,17 @@ def api_check_all_accounts() -> dict[str, Any]:
 @app.get("/api/campaigns")
 def api_list_campaigns() -> dict[str, Any]:
     return {"campaigns": campaign_store.list_campaigns()}
+
+
+@app.post("/api/campaigns/cleanup-ended")
+def api_cleanup_ended_campaigns() -> dict[str, Any]:
+    removed = campaign_store.cleanup_ended()
+    return {"ok": True, "removed": removed, "campaigns": campaign_store.list_campaigns()}
+
+
+@app.post("/api/accounts/patrol")
+def api_patrol_accounts() -> dict[str, Any]:
+    return patrol_accounts_expiry(account_mgr, warn_days=7.0, send_alert=True)
 
 
 @app.delete("/api/campaigns/{campaign_id}")

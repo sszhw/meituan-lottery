@@ -322,6 +322,23 @@ class CampaignStore:
     def _save(self, items: list[dict[str, Any]]) -> None:
         CAMPAIGNS_FILE.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    def cleanup_ended(self) -> int:
+        with self._lock:
+            now_ms = int(time.time() * 1000)
+            items = self._load()
+            kept = []
+            removed = 0
+            for c in items:
+                end_ms = c.get("endTime")
+                is_ended = (c.get("phase") == "ended") or (end_ms is not None and now_ms > int(end_ms))
+                if is_ended:
+                    removed += 1
+                else:
+                    kept.append(c)
+            if removed:
+                self._save(kept)
+            return removed
+
     def list_campaigns(self) -> list[dict[str, Any]]:
         with self._lock:
             items = self._load()
@@ -1436,6 +1453,39 @@ def notify_job_finished(job: dict[str, Any]) -> None:
 
 
 # ========== 多活动预约队列（平时 0 浏览器内存，开抢前 2 分钟自动启动） ==========
+
+
+PATROL_STATE_FILE = PROJECT_DIR / ".last_patrol_date"
+
+
+def patrol_accounts_expiry(account_mgr: AccountManager, warn_days: float = 7.0, send_alert: bool = True) -> dict[str, Any]:
+    """Check all accounts and alert via QQ+Bark if any account is expired or < warn_days remaining."""
+    accs = account_mgr.check_all_accounts()
+    warnings: list[str] = []
+    for a in accs:
+        st = a.get("status")
+        dl = a.get("token_days_left")
+        name = a.get("name") or a.get("id")
+        if st != "valid":
+            warnings.append(f"· {name}：已失效（状态: {st}），请重新登录")
+        elif dl is not None and float(dl) < warn_days:
+            warnings.append(f"· {name}：Cookie 仅剩 {float(dl):.1f} 天，建议尽快续期")
+    notified = False
+    notify_msg = "全部账号有效且未临期"
+    if warnings and send_alert:
+        title = f"美团抽奖账号预警（{len(warnings)} 个需关注）"
+        body = "每日巡检发现以下账号需要处理：
+" + "
+".join(warnings)
+        notified, notify_msg = send_qq_bark_notify(title, body)
+    return {
+        "checked": len(accs),
+        "warnings": warnings,
+        "notified": notified,
+        "notify_msg": notify_msg,
+    }
+
+
 class ScheduleManager:
     PRE_WAKE_MS = 120_000  # 开抢前 2 分钟自动拉起浏览器
 
@@ -1545,6 +1595,19 @@ class ScheduleManager:
                             due = x
                             break
                     self._save(items)
+
+                # Daily 09:05 Cookie expiry patrol (once per calendar day)
+                now_dt = datetime.now()
+                if now_dt.hour == 9 and now_dt.minute >= 5:
+                    today_s = now_dt.strftime("%Y-%m-%d")
+                    last_s = PATROL_STATE_FILE.read_text(encoding="utf-8").strip() if PATROL_STATE_FILE.exists() else ""
+                    if last_s != today_s:
+                        PATROL_STATE_FILE.write_text(today_s, encoding="utf-8")
+                        threading.Thread(
+                            target=patrol_accounts_expiry,
+                            args=(self.account_mgr, 7.0, True),
+                            daemon=True,
+                        ).start()
 
                 if due:
                     cur = self.job_mgr.get_status()
