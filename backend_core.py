@@ -1295,14 +1295,14 @@ class LotteryJobManager:
 
                     award_result = ""
                     inc_body = (captured.get("/api/v1/crm/frontend/campaign/incentive-records") or {}).get("body") or {}
-                    inc_list = ((inc_body.get("data") or {}).get("incentiveRecords")) or []
-                    if inc_list:
+                    parsed_prizes = parse_incentive_records(inc_body, campaign)
+                    if parsed_prizes:
                         names = []
-                        for rec in inc_list[:3]:
-                            an = rec.get("awardName") or ""
-                            it = rec.get("issueTime") or ""
-                            if an:
-                                names.append(f"{an}" + (f" ({it})" if it else ""))
+                        for pr in parsed_prizes[:3]:
+                            nm = pr.get("couponName") or pr.get("awardName") or ""
+                            vt = pr.get("validTime") or ""
+                            if nm:
+                                names.append(f"{nm}" + (f" [有效期 {vt}]" if vt else ""))
                         if names:
                             award_result = "🎁 中奖：" + " / ".join(names)
                     if not award_result:
@@ -1326,11 +1326,13 @@ class LotteryJobManager:
                         {
                             "id": uuid.uuid4().hex[:8],
                             "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            "accountId": acc["id"],
+                            "accountName": acc["name"],
                             "campaignId": campaign.get("campaignId"),
                             "campaignName": campaign.get("name"),
                             "brandName": campaign.get("brandName"),
-                            "accountName": acc["name"],
                             "awardResult": award_result,
+                            "prizes": parsed_prizes,
                             "apiEvents": api_events,
                         }
                     )
@@ -1577,3 +1579,130 @@ class ScheduleManager:
             except Exception as exc:
                 print(f"[SCHEDULE_LOOP] err: {exc}", flush=True)
             time.sleep(5)
+
+
+def parse_incentive_records(inc_body: dict[str, Any], campaign: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Extract structured prize items (name, couponName, typeName, validTime, issueTime) from Meituan incentive-records."""
+    camp = campaign or {}
+    recs = ((inc_body or {}).get("data") or {}).get("incentiveRecords") or []
+    out: list[dict[str, Any]] = []
+    for rec in recs:
+        if not isinstance(rec, dict):
+            continue
+        award_name = str(rec.get("awardName") or "").strip()
+        issue_time = str(rec.get("issueTime") or "").strip()
+        coupons = rec.get("coupons") or []
+        if coupons and isinstance(coupons, list):
+            for c in coupons:
+                if not isinstance(c, dict):
+                    continue
+                od = c.get("originData") or {}
+                dd = c.get("displayData") or {}
+                cname = ((dd.get("name") or {}).get("value") or award_name or "").strip()
+                tname = ((dd.get("typeName") or {}).get("value") or "").strip()
+                vtime = ((dd.get("time") or {}).get("value") or "").strip()
+                cid = od.get("couponId")
+                out.append({
+                    "couponId": str(cid) if cid is not None else "",
+                    "awardName": award_name or cname,
+                    "couponName": cname or award_name,
+                    "typeName": tname,
+                    "validTime": vtime,
+                    "issueTime": issue_time,
+                    "campaignId": str(camp.get("campaignId") or ""),
+                    "campaignName": str(camp.get("name") or ""),
+                    "brandName": str(camp.get("brandName") or ""),
+                })
+        elif award_name:
+            out.append({
+                "couponId": "",
+                "awardName": award_name,
+                "couponName": award_name,
+                "typeName": "奖品",
+                "validTime": "",
+                "issueTime": issue_time,
+                "campaignId": str(camp.get("campaignId") or ""),
+                "campaignName": str(camp.get("name") or ""),
+                "brandName": str(camp.get("brandName") or ""),
+            })
+    return out
+
+
+def sync_prizes_from_meituan(account_mgr: AccountManager, campaign_store: CampaignStore, history_store: HistoryStore) -> dict[str, Any]:
+    """Visit active/recent campaigns for all valid accounts, click '我的', and sync structured prize records."""
+    camps = campaign_store.list_campaigns()
+    if not camps:
+        camps = [{"campaignId": "", "name": "美团活动", "brandName": "", "url": DEFAULT_URL}]
+    accs = [a for a in account_mgr.list_accounts() if a.get("status") == "valid"]
+    existing = history_store.list_history()
+
+    # Build dedup set from existing structured records
+    seen_keys = set()
+    for h in existing:
+        aid = h.get("accountId") or h.get("accountName") or ""
+        for pr in (h.get("prizes") or []):
+            k = (aid, pr.get("couponId") or f"{pr.get('campaignId')}:{pr.get('couponName')}:{pr.get('issueTime')}")
+            seen_keys.add(k)
+
+    added = 0
+    with sync_playwright() as p_pw:
+        for acc in accs:
+            ctx = None
+            try:
+                ctx = launch_server_context(p_pw, acc["profile_dir"], headless=True)
+                page = ctx.pages[0] if ctx.pages else ctx.new_page()
+                for camp in camps[:3]:
+                    inc_holder: dict[str, Any] = {}
+                    def on_resp(resp: Response) -> None:
+                        if "incentive-records" in resp.url:
+                            try:
+                                inc_holder["body"] = resp.json()
+                            except Exception:
+                                pass
+                    page.on("response", on_resp)
+                    try:
+                        page.goto(camp["url"], wait_until="networkidle", timeout=25000)
+                        page.wait_for_timeout(800)
+                        my_tab = page.get_by_text("我的", exact=True)
+                        if my_tab.count() > 0:
+                            my_tab.first.click(force=True, timeout=2500)
+                            page.wait_for_timeout(1800)
+                    except Exception:
+                        pass
+                    finally:
+                        try:
+                            page.remove_listener("response", on_resp)
+                        except Exception:
+                            pass
+
+                    prizes = parse_incentive_records(inc_holder.get("body") or {}, camp)
+                    new_prizes = []
+                    for pr in prizes:
+                        k = (acc["id"], pr.get("couponId") or f"{pr.get('campaignId')}:{pr.get('couponName')}:{pr.get('issueTime')}")
+                        if k not in seen_keys:
+                            seen_keys.add(k)
+                            new_prizes.append(pr)
+                    if new_prizes:
+                        names = [pr.get("couponName") or pr.get("awardName") for pr in new_prizes]
+                        history_store.add_record({
+                            "id": uuid.uuid4().hex[:8],
+                            "time": new_prizes[0].get("issueTime") or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            "accountId": acc["id"],
+                            "accountName": acc["name"],
+                            "campaignId": camp.get("campaignId"),
+                            "campaignName": camp.get("name"),
+                            "brandName": camp.get("brandName"),
+                            "awardResult": "🎁 中奖：" + " / ".join(names),
+                            "prizes": new_prizes,
+                            "apiEvents": [],
+                        })
+                        added += len(new_prizes)
+            except Exception as exc:
+                print(f"[PRIZE_SYNC] {acc.get('name')} err: {exc}", flush=True)
+            finally:
+                if ctx is not None:
+                    try:
+                        ctx.close()
+                    except Exception:
+                        pass
+    return {"added": added, "history": history_store.list_history()}

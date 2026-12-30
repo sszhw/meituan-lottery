@@ -20,6 +20,7 @@ from backend_core import (
     ScheduleManager,
     decode_qr_bytes,
     send_qq_bark_notify,
+    sync_prizes_from_meituan,
     fetch_campaign_display,
 )
 
@@ -256,6 +257,14 @@ def api_test_notify() -> dict[str, Any]:
     if not ok:
         raise HTTPException(status_code=500, detail=msg)
     return {"ok": True, "message": msg}
+
+
+@app.post("/api/prizes/sync")
+def api_sync_prizes() -> dict[str, Any]:
+    try:
+        return sync_prizes_from_meituan(account_mgr, campaign_store, history_store)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
 
 
 @app.get("/api/history")

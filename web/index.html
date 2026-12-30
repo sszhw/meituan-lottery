@@ -557,7 +557,7 @@
         <div class="sub" id="kpiOffset">等待解析活动获取时钟偏差</div>
       </div>
       <div class="kpi">
-        <div class="label">活动排期库 / 历史战绩</div>
+        <div class="label">活动排期库 / 抽奖历史</div>
         <div class="val" id="kpiCounts">0 / 0</div>
         <div class="sub">支持一次拖入多张海报</div>
       </div>
@@ -566,7 +566,7 @@
     <!-- Tabs -->
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('console', this)">🚀 抢抽控制台</button>
-      <button class="tab-btn" onclick="switchTab('history', this)">🏆 历史战绩与截图</button>
+      <button class="tab-btn" onclick="switchTab('history', this)">🏆 抽奖历史与截图</button>
     </div>
 
     <!-- TAB 1: Console -->
@@ -680,8 +680,11 @@
     <div id="tab-history" class="tab-panel">
       <div class="card">
         <div class="card-head">
-          <h2>🏆 历史抽奖战绩与奖品详情</h2>
-          <button class="btn-danger btn-sm" onclick="clearHistory()">清空历史</button>
+          <h2>🏆 抽奖历史</h2>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button class="btn-ok btn-sm" id="btnSyncPrizes" onclick="syncPrizes()">🔄 同步美团奖品</button>
+            <button class="btn-danger btn-sm" onclick="clearHistory()">清空历史</button>
+          </div>
         </div>
         <div id="histGrid" class="hist-grid"></div>
       </div>
@@ -1121,26 +1124,109 @@
         historyList = data.history || [];
         updateCountsKpi();
         const el = document.getElementById('histGrid');
-        if (!historyList.length) {
-          el.innerHTML = '<div style="color:var(--muted);font-size:13px;">暂无历史抽奖战绩，实战完成后会自动保存每个账号的奖品详情。</div>';
+        if (!el) return;
+
+        // 按账号分组构建每个账号专属卡片
+        const accMap = new Map();
+        for (const a of (accounts || [])) {
+          accMap.set(a.id, {
+            id: a.id,
+            name: a.name,
+            phone: a.phone_masked || '',
+            prizes: [],
+            logs: [],
+          });
+        }
+        for (const h of historyList) {
+          const key = h.accountId || h.accountName || 'unknown';
+          if (!accMap.has(key)) {
+            accMap.set(key, {
+              id: key,
+              name: h.accountName || key,
+              phone: '',
+              prizes: [],
+              logs: [],
+            });
+          }
+          const bucket = accMap.get(key);
+          const prs = Array.isArray(h.prizes) ? h.prizes : [];
+          if (prs.length) {
+            for (const pr of prs) {
+              const dupKey = pr.couponId || (pr.couponName + '@' + pr.issueTime);
+              if (!bucket.prizes.some(x => (x.couponId || (x.couponName + '@' + x.issueTime)) === dupKey)) {
+                bucket.prizes.push({
+                  ...pr,
+                  campaignName: pr.campaignName || h.campaignName || '',
+                });
+              }
+            }
+          } else if (h.awardResult) {
+            bucket.logs.push({ time: h.time, campaignName: h.campaignName || '', text: h.awardResult });
+          }
+        }
+
+        const cards = Array.from(accMap.values());
+        if (!cards.length) {
+          el.innerHTML = '<div style="color:var(--muted);font-size:13px;">暂无账号与抽奖历史。</div>';
           return;
         }
-        el.innerHTML = historyList.map(h => {
-          const res = h.awardResult || '已完成（旧记录）';
-          const won = res.includes('中奖');
+
+        el.innerHTML = cards.map(acc => {
+          const pCount = acc.prizes.length;
+          const prizesHtml = pCount
+            ? acc.prizes.map(pr => `
+                <div style="margin-top:8px;padding:9px 11px;border-radius:9px;background:rgba(61,220,151,.12);border:1px solid rgba(61,220,151,.32);">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <span style="font-weight:700;font-size:13px;color:#6ee7b7;">🎁 ${pr.couponName || pr.awardName}</span>
+                    ${pr.typeName ? `<span style="font-size:11px;padding:1px 6px;border-radius:5px;background:rgba(255,200,87,.18);color:#ffd88a;">${pr.typeName}</span>` : ''}
+                  </div>
+                  ${pr.validTime ? `<div style="font-size:12px;color:#ffc857;margin-top:4px;font-weight:600;">📅 兑换有效期：${pr.validTime}</div>` : ''}
+                  <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">
+                    ${pr.issueTime ? '获取时间：' + pr.issueTime : ''}${pr.campaignName ? ' · ' + pr.campaignName : ''}
+                  </div>
+                </div>
+              `).join('')
+            : (acc.logs.length
+                ? acc.logs.slice(0, 3).map(lg => `
+                    <div style="margin-top:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.05);border:1px solid var(--border);font-size:12px;color:var(--muted);">
+                      <div>${lg.text}</div>
+                      <div style="font-size:11px;margin-top:2px;opacity:.8;">${lg.time}${lg.campaignName ? ' · ' + lg.campaignName : ''}</div>
+                    </div>
+                  `).join('')
+                : '<div style="margin-top:10px;font-size:12.5px;color:var(--muted);">暂无中奖奖品（可点击右上角「同步美团奖品」拉取）</div>');
+
           return `
-          <div class="hist-card">
-            <div style="font-size:12px;color:var(--muted);">${h.time}</div>
-            <div style="font-weight:700;margin:3px 0;">${h.accountName} · <span style="color:var(--brand);">#${h.campaignId}</span></div>
-            <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">${h.campaignName || ''}</div>
-            <div style="padding:7px 10px;border-radius:8px;font-size:12.5px;font-weight:700;background:${won ? 'rgba(61,220,151,.16)' : 'rgba(255,255,255,.06)'};border:1px solid ${won ? 'rgba(61,220,151,.35)' : 'var(--border)'};color:${won ? '#6ee7b7' : 'var(--text)'};">${res}</div>
-          </div>`;
+            <div class="hist-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--border);">
+                <div style="font-weight:700;font-size:14px;">
+                  ${acc.name}${acc.phone ? ` <span style="font-size:11.5px;font-weight:500;color:var(--brand);background:var(--brand-dim);padding:1px 6px;border-radius:5px;margin-left:4px;">${acc.phone}</span>` : ''}
+                </div>
+                <span style="font-size:12px;font-weight:700;color:${pCount ? '#6ee7b7' : 'var(--muted)'};">${pCount ? `🎁 ${pCount} 件奖品` : '0 件奖品'}</span>
+              </div>
+              ${prizesHtml}
+            </div>
+          `;
         }).join('');
       } catch {}
     }
 
+    async function syncPrizes() {
+      const btn = document.getElementById('btnSyncPrizes');
+      if (btn) { btn.disabled = true; btn.textContent = '同步中...'; }
+      toast('正在同步全部账号在美团「我的」里的奖品与有效期...');
+      try {
+        const d = await api('/api/prizes/sync', { method: 'POST' });
+        await loadHistory();
+        toast(`✅ 同步完成，新增 ${d.added || 0} 条奖品记录`);
+      } catch (e) {
+        toast('❌ 同步失败：' + e.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔄 同步美团奖品'; }
+      }
+    }
+
     async function clearHistory() {
-      if (!confirm('确认清空全部历史战绩记录吗？')) return;
+      if (!confirm('确认清空全部抽奖历史记录吗？')) return;
       await api('/api/history', { method: 'DELETE' });
       loadHistory();
     }
