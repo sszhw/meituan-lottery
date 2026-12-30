@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import re
@@ -442,6 +443,15 @@ class AccountManager:
             self._save(accounts)
             return acc
 
+    def rename_account(self, acc_id: str, name: str) -> dict[str, Any]:
+        new_name = (name or "").strip()
+        if not new_name:
+            raise ValueError("名称不能为空")
+        updated = self._update_account(acc_id, name=new_name)
+        if not updated:
+            raise ValueError("账号不存在")
+        return updated
+
     def delete_account(self, acc_id: str) -> bool:
         with self._lock:
             if acc_id in self._login_sessions:
@@ -604,6 +614,13 @@ class AccountManager:
         phone = re.sub(r"\D", "", phone or "")
         if len(phone) != 11:
             raise ValueError("请输入 11 位中国大陆手机号")
+        phone_masked = f"{phone[:3]}****{phone[-4:]}"
+        phone_hash = hashlib.sha256(phone.encode("utf-8")).hexdigest()[:16]
+        for other in self.list_accounts():
+            if other["id"] == acc_id:
+                continue
+            if other.get("phone_hash") == phone_hash or (other.get("phone_masked") == phone_masked and other.get("status") == "valid"):
+                raise ValueError(f"手机号 {phone_masked} 已在「{other['name']}」中登录过，无需重复登录！")
 
         # Close any previous SMS session for this account
         self._close_sms_session(acc_id)
@@ -799,12 +816,14 @@ class AccountManager:
 
                     ctx.close()
                     ctx = None
+                    extra_phone = {"phone_masked": phone_masked, "phone_hash": phone_hash} if logged else {}
                     updated = self._update_account(
                         acc_id,
                         status="valid" if logged else "expired",
                         token_expires_at=exp_str,
                         token_days_left=days_left,
                         last_checked=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        **extra_phone,
                     )
                     if logged:
                         res_q.put({"ok": True, "account": updated})

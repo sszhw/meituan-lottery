@@ -81,6 +81,15 @@ def api_create_account(req: CreateAccountReq) -> dict[str, Any]:
     return {"account": acc}
 
 
+@app.patch("/api/accounts/{acc_id}")
+def api_rename_account(acc_id: str, req: CreateAccountReq) -> dict[str, Any]:
+    try:
+        acc = account_mgr.rename_account(acc_id, req.name)
+        return {"account": acc}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @app.delete("/api/accounts/{acc_id}")
 def api_delete_account(acc_id: str) -> dict[str, Any]:
     ok = account_mgr.delete_account(acc_id)
