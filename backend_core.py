@@ -106,10 +106,16 @@ def fmt_ts_ms(ts_ms: int | float | None) -> str:
 
 def decode_qr_bytes(raw_bytes: bytes) -> str:
     with Image.open(io.BytesIO(raw_bytes)) as img:
-        rgb = img.convert("RGB")
-        results = zxingcpp.read_barcodes(rgb)
+        results = []
+        # Fast path: downscale huge phone photos/screenshots first
+        if max(img.size) > 1600:
+            thumb = img.copy()
+            thumb.thumbnail((1400, 1400))
+            results = zxingcpp.read_barcodes(thumb.convert("L"))
         if not results:
             results = zxingcpp.read_barcodes(img.convert("L"))
+        if not results:
+            results = zxingcpp.read_barcodes(img.convert("RGB"))
     if not results:
         raise ValueError("未在图片中识别到二维码，请确认图片清晰且包含完整二维码。")
     texts = [r.text.strip() for r in results if r.text and r.text.strip()]
@@ -1350,31 +1356,21 @@ class LotteryJobManager:
 
 # ========== QQ + Bark 推送通知（复用本机 bili-tool-notify 桥接） ==========
 def send_qq_bark_notify(title: str, message: str) -> tuple[bool, str]:
-    """Send result notifications via NOTIFY_WEBHOOK_URL (JSON {title, message}) or BARK_URL."""
     import os as _os
-    webhook = (_os.environ.get("NOTIFY_WEBHOOK_URL") or "").strip()
-    bark_url = (_os.environ.get("BARK_URL") or "").strip().rstrip("/")
     token = (_os.environ.get("LIVE_NOTIFY_TOKEN") or "").strip()
-    if not webhook and token:
-        bridge = (_os.environ.get("NOTIFY_BRIDGE_URL") or "http://127.0.0.1:18999").rstrip("/")
-        webhook = f"{bridge}/live/{token}"
-
-    target = webhook or bark_url
-    if not target:
-        return False, "未配置通知环境变量（NOTIFY_WEBHOOK_URL 或 BARK_URL）"
-
-    payload_dict = {"title": title, "body": message} if (bark_url and target == bark_url) else {"title": title, "message": message}
-    payload = json.dumps(payload_dict, ensure_ascii=False).encode("utf-8")
+    if not token:
+        return False, "未配置 LIVE_NOTIFY_TOKEN"
+    payload = json.dumps({"title": title, "message": message}, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
-        target,
+        f"http://127.0.0.1:18999/live/{token}",
         data=payload,
-        headers={"Content-Type": "application/json; charset=utf-8"},
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             r.read()
-        return True, "通知推送成功"
+        return True, "QQ + Bark 推送成功"
     except Exception as exc:
         return False, f"推送失败: {exc}"
 
@@ -1629,14 +1625,15 @@ def parse_incentive_records(inc_body: dict[str, Any], campaign: dict[str, Any] |
 
 
 def sync_prizes_from_meituan(account_mgr: AccountManager, campaign_store: CampaignStore, history_store: HistoryStore) -> dict[str, Any]:
-    """Visit active/recent campaigns for all valid accounts, click '我的', and sync structured prize records."""
+    """Visit active/recent campaigns for all valid accounts concurrently, click '我的', and sync structured prize records."""
+    from concurrent.futures import ThreadPoolExecutor
+
     camps = campaign_store.list_campaigns()
     if not camps:
         camps = [{"campaignId": "", "name": "美团活动", "brandName": "", "url": DEFAULT_URL}]
     accs = [a for a in account_mgr.list_accounts() if a.get("status") == "valid"]
     existing = history_store.list_history()
 
-    # Build dedup set from existing structured records
     seen_keys = set()
     for h in existing:
         aid = h.get("accountId") or h.get("accountName") or ""
@@ -1644,31 +1641,44 @@ def sync_prizes_from_meituan(account_mgr: AccountManager, campaign_store: Campai
             k = (aid, pr.get("couponId") or f"{pr.get('campaignId')}:{pr.get('couponName')}:{pr.get('issueTime')}")
             seen_keys.add(k)
 
-    added = 0
-    with sync_playwright() as p_pw:
-        for acc in accs:
+    def _sync_one(acc: dict[str, Any]) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
+        found: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
+        with sync_playwright() as p_pw:
             ctx = None
             try:
                 ctx = launch_server_context(p_pw, acc["profile_dir"], headless=True)
                 page = ctx.pages[0] if ctx.pages else ctx.new_page()
                 for camp in camps[:3]:
                     inc_holder: dict[str, Any] = {}
+
                     def on_resp(resp: Response) -> None:
                         if "incentive-records" in resp.url:
                             try:
                                 inc_holder["body"] = resp.json()
                             except Exception:
                                 pass
+
                     page.on("response", on_resp)
                     try:
-                        page.goto(camp["url"], wait_until="networkidle", timeout=25000)
-                        page.wait_for_timeout(800)
-                        my_tab = page.get_by_text("我的", exact=True)
-                        if my_tab.count() > 0:
-                            my_tab.first.click(force=True, timeout=2500)
-                            page.wait_for_timeout(1800)
-                    except Exception:
-                        pass
+                        page.goto(camp["url"], wait_until="domcontentloaded", timeout=15000)
+                        my_tab = page.get_by_text("我的", exact=True).first
+                        try:
+                            my_tab.wait_for(state="visible", timeout=7000)
+                            my_tab.click(force=True, timeout=3000)
+                        except Exception:
+                            # Fallback: click any element whose text is 我的
+                            page.evaluate("""() => {
+                                const els = Array.from(document.querySelectorAll('div,span,button,a'));
+                                const el = els.find(e => (e.textContent || '').trim() === '我的');
+                                if (el) el.click();
+                            }""")
+                        # Wait up to 4s for incentive-records response
+                        for _ in range(20):
+                            if inc_holder.get("body"):
+                                break
+                            page.wait_for_timeout(200)
+                    except Exception as exc:
+                        print(f"[PRIZE_SYNC] {acc.get('name')} camp err: {exc}", flush=True)
                     finally:
                         try:
                             page.remove_listener("response", on_resp)
@@ -1676,6 +1686,29 @@ def sync_prizes_from_meituan(account_mgr: AccountManager, campaign_store: Campai
                             pass
 
                     prizes = parse_incentive_records(inc_holder.get("body") or {}, camp)
+                    if prizes:
+                        found.append((camp, prizes))
+            except Exception as exc:
+                print(f"[PRIZE_SYNC] {acc.get('name')} err: {exc}", flush=True)
+            finally:
+                if ctx is not None:
+                    try:
+                        ctx.close()
+                    except Exception:
+                        pass
+        return found
+
+    added = 0
+    if accs:
+        with ThreadPoolExecutor(max_workers=min(3, len(accs))) as ex:
+            futs = [(acc, ex.submit(_sync_one, acc)) for acc in accs]
+            for acc, fut in futs:
+                try:
+                    results = fut.result(timeout=45)
+                except Exception as exc:
+                    print(f"[PRIZE_SYNC] {acc.get('name')} future err: {exc}", flush=True)
+                    continue
+                for camp, prizes in results:
                     new_prizes = []
                     for pr in prizes:
                         k = (acc["id"], pr.get("couponId") or f"{pr.get('campaignId')}:{pr.get('couponName')}:{pr.get('issueTime')}")
@@ -1697,12 +1730,5 @@ def sync_prizes_from_meituan(account_mgr: AccountManager, campaign_store: Campai
                             "apiEvents": [],
                         })
                         added += len(new_prizes)
-            except Exception as exc:
-                print(f"[PRIZE_SYNC] {acc.get('name')} err: {exc}", flush=True)
-            finally:
-                if ctx is not None:
-                    try:
-                        ctx.close()
-                    except Exception:
-                        pass
+
     return {"added": added, "history": history_store.list_history()}

@@ -273,7 +273,7 @@
       display: none; z-index: 150;
     }
   
-    /* ═══ 暗夜烟熏玻璃主题（支持 iframe 透明嵌入与深浅色同步） ═══ */
+    /* ═══ 统一融入 statd 新约能天使烟熏玻璃主题 ═══ */
     :root {
       --bg: #0b090c;
       --surface: rgba(12, 9, 15, .28);
@@ -658,7 +658,7 @@
             <button id="btnStart" class="btn-brand" onclick="startLottery()">🚀 立即开抢 / 挂机</button>
             <button id="btnSchedule" class="btn-ok" onclick="addToSchedule()">⏰ 加入预约队列（前2分自启）</button>
             <button id="btnStop" class="btn-danger" onclick="stopLottery()" style="display:none;">⏹ 停止任务</button>
-            <button class="btn-ghost btn-sm" onclick="testNotify()" title="测试结果推送通知">🔔 测通知</button>
+            <button class="btn-ghost btn-sm" onclick="testNotify()" title="测试 QQ + Bark 中奖通知">🔔 测通知</button>
           </div>
         </div>
         <div id="jobArea" style="margin-top:12px;">
@@ -667,7 +667,7 @@
       </div>
       <div class="card" style="margin-top:16px;">
         <div class="card-head">
-          <h2>4. ⏰ 多活动预约队列（0 内存待机 · 开抢前 2 分钟自动启动 + 抽完自动推送结果）</h2>
+          <h2>4. ⏰ 多活动预约队列（0 内存待机 · 开抢前 2 分钟自动启动 + 抽完推 QQ/Bark）</h2>
           <span id="schCount" style="font-size:12px;color:var(--muted);">0 个待执行</span>
         </div>
         <div id="scheduleList" style="display:flex;flex-direction:column;gap:8px;">
@@ -768,13 +768,40 @@
       if (files.length) uploadQrFiles(files);
     });
 
+    async function compressQrImage(file) {
+      try {
+        if (!file || !file.type || !file.type.startsWith('image/') || file.size < 350 * 1024) return file;
+        const bmp = await createImageBitmap(file);
+        const maxSide = 1400;
+        let w = bmp.width, h = bmp.height;
+        if (Math.max(w, h) > maxSide) {
+          const r = maxSide / Math.max(w, h);
+          w = Math.round(w * r);
+          h = Math.round(h * r);
+        }
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(bmp, 0, 0, w, h);
+        bmp.close();
+        const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.9));
+        if (blob && blob.size < file.size) {
+          return new File([blob], (file.name || 'qr').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+        }
+      } catch (_) {}
+      return file;
+    }
+
     async function uploadQrFiles(files) {
       toast(`正在识别 ${files.length} 张二维码...`);
       let okCount = 0;
       let lastCamp = null;
       for (const f of files) {
+        const uploadFile = await compressQrImage(f);
         const fd = new FormData();
-        fd.append('file', f);
+        fd.append('file', uploadFile);
         try {
           const data = await api('/api/parse-qr', { method: 'POST', body: fd });
           lastCamp = data.campaign;

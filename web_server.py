@@ -172,13 +172,17 @@ def api_delete_campaign(campaign_id: str) -> dict[str, Any]:
 
 @app.post("/api/parse-qr")
 async def api_parse_qr(file: UploadFile = File(...)) -> dict[str, Any]:
+    import asyncio
     raw = await file.read()
     if not raw:
         raise HTTPException(status_code=400, detail="上传文件为空")
     try:
-        url = decode_qr_bytes(raw)
-        campaign = fetch_campaign_display(url)
-        campaign_store.upsert(campaign)
+        def _work() -> dict[str, Any]:
+            url = decode_qr_bytes(raw)
+            campaign = fetch_campaign_display(url)
+            campaign_store.upsert(campaign)
+            return campaign
+        campaign = await asyncio.to_thread(_work)
         return {"campaign": campaign, "campaigns": campaign_store.list_campaigns()}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
